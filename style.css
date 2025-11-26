@@ -1,0 +1,92 @@
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  width: 350px;
+  padding: 15px;
+  margin: 0;
+  background-color: #f0f2f5;
+  color: #111b21;
+}
+
+h1 {
+  font-size: 18px;
+  color: #008069;
+  text-align: center;
+  margin-bottom: 15px;
+  border-bottom: 2px solid #008069;
+  padding-bottom: 10px;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+button {
+  padding: 10px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.2s;
+}
+
+#extractBtn {
+  background-color: #008069;
+  color: white;
+}
+
+#extractBtn:hover {
+  background-color: #006d59;
+}
+
+.secondary-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.secondary-actions button {
+  flex: 1;
+  background-color: #e9edef;
+  color: #111b21;
+  border: 1px solid #d1d7db;
+}
+
+.secondary-actions button:hover {
+  background-color: #d1d7db;
+}
+
+.status-bar {
+  font-size: 13px;
+  margin-bottom: 10px;
+  text-align: center;
+  color: #54656f;
+}
+
+#results {
+  max-height: 300px;
+  overflow-y: auto;
+  background: white;
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  padding: 5px 0;
+}
+
+.number-item {
+  padding: 8px 15px;
+  border-bottom: 1px solid #f0f2f5;
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.number-item:last-child {
+  border-bottom: none;
+}
+
+.empty-state {
+  padding: 20px;
+  text-align: center;
+  color: #8696a0;
+  font-style: italic;
+}
