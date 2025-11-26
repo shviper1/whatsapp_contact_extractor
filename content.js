@@ -13,13 +13,106 @@
   const phoneRegex = /(?:\+|00)\d[\d\s-]{7,15}\d/g;
 
   /**
-   * Main extraction function for Global Scan
-   * @returns {Array<Object>} Array of objects { number, name: null, isAdmin: false, isSaved: false }
+   * Helper to extract country code
+   * @param {string} number 
+   * @returns {string} Country code or "Unknown"
    */
+  function getCountryCode(number) {
+    // Basic heuristic: starts with +
+    if (number.startsWith('+')) {
+      // Grab first 1-4 digits
+      // e.g. +1... +880... +44...
+      // We can just return the first few chars, or try to be smarter.
+      // Let's return the first 4 chars max as a loose code if we don't have a DB.
+      // But usually country code is 1-3 digits.
+      // Let's just take the first 4 chars for now (e.g. +880)
+      return number.substring(0, 4).trim();
+    }
+    return "Unknown";
+  }
+
+  /**
+   * Scrapes the list of visible chats from the sidebar
+   * @returns {Array<{title: string, element: HTMLElement}>}
+   */
+  function getChatList() {
+    // Chat list items usually have role="row" or specific classes in the left pane.
+    // The left pane usually has an aria-label "Chat list" or similar.
+    const chatListPane = document.querySelector('div[aria-label="Chat list"]');
+    if (!chatListPane) return [];
+
+    const chats = [];
+    // Select all rows
+    const rows = chatListPane.querySelectorAll('div[role="row"]');
+
+    rows.forEach(row => {
+      // Find the title element. usually a span with title attribute or text.
+      // It's often in a specific container.
+      // Let's look for the main text container.
+      const titleEl = row.querySelector('span[title]');
+      if (titleEl) {
+        const title = titleEl.getAttribute('title');
+        if (title) {
+          chats.push({ title: title });
+        }
+      }
+    });
+    return chats;
+  }
+
+  /**
+   * Automates opening a chat and extracting participants
+   * @param {string} chatTitle 
+   */
+  async function openChatAndExtract(chatTitle) {
+    // 1. Find the chat in the list
+    const chatListPane = document.querySelector('div[aria-label="Chat list"]');
+    if (!chatListPane) throw new Error("Chat list not found");
+
+    const rows = chatListPane.querySelectorAll('div[role="row"]');
+    let targetRow = null;
+
+    for (let row of rows) {
+      const titleEl = row.querySelector(`span[title="${chatTitle}"]`);
+      if (titleEl) {
+        targetRow = row;
+        break;
+      }
+    }
+
+    if (!targetRow) throw new Error(`Chat "${chatTitle}" not found in visible list. Scroll to load it.`);
+
+    // 2. Click the chat
+    // We need to simulate a click.
+    targetRow.click();
+    // Wait for chat to load.
+    await new Promise(r => setTimeout(r, 1000));
+
+    // 3. Click the header to open Group Info
+    const header = document.querySelector('header');
+    if (!header) throw new Error("Chat header not found");
+
+    // The header usually has the title. Click the middle of it.
+    header.click();
+
+    // Wait for sidebar to open
+    await new Promise(r => setTimeout(r, 1500));
+
+    // 4. Extract participants
+    // We reuse the existing logic, but we might need to scroll the list if it's long.
+    // For now, we'll just extract what's visible + what we can get.
+    // Ideally we'd find the participant list container and scroll it.
+
+    // Attempt to find participant list container
+    // It's usually in the right sidebar (drawer).
+    // Look for text "Group info" or similar?
+    // Or just run the extraction.
+
+    return extractGroupParticipants();
+  }
+
   function extractGlobal() {
     const numbers = new Set();
-
-    // 1. Chat List / Headers / Titles
     const titleElements = document.querySelectorAll('span[title]');
     titleElements.forEach(el => {
       const title = el.getAttribute('title');
@@ -31,7 +124,6 @@
       }
     });
 
-    // 2. Message Bubbles
     const potentialContainers = document.querySelectorAll('div[role="row"], div[role="listitem"], .message-in, .message-out');
     potentialContainers.forEach(container => {
       const text = container.innerText;
@@ -43,111 +135,64 @@
       }
     });
 
-    // Convert Set to Array of Objects
     return Array.from(numbers).map(num => ({
       number: num,
       name: "Unknown",
       isAdmin: false,
-      isSaved: false
+      isSaved: false,
+      countryCode: getCountryCode(num)
     }));
   }
 
-  /**
-   * Extraction function for Group Participants
-   * @returns {Array<Object>} Array of objects { number, name, isAdmin, isSaved }
-   */
   function extractGroupParticipants() {
     const participants = [];
     const processedNumbers = new Set();
-
-    // Strategy: Look for the list items in the group info sidebar.
-    // They usually have role="listitem" or specific classes.
-    // We need to be careful to target the right sidebar.
-    // The sidebar usually appears on the right.
-
-    // We can look for elements that contain "Group Admin" text to identify the container, 
-    // or just scan all list items that look like contacts.
-
-    // Select all list items that might be participants
-    // This is a heuristic: look for items with a specific height or structure common in WA Web sidebars
     const listItems = document.querySelectorAll('div[role="listitem"]');
 
     listItems.forEach(item => {
       const text = item.innerText;
       if (!text) return;
 
-      // Check if this item looks like a participant row
-      // It usually contains a name/number and potentially "Group Admin"
-
-      // Extract potential number
       let number = null;
       let name = null;
       let isAdmin = false;
       let isSaved = false;
 
-      // Check for Admin status
       if (text.toLowerCase().includes("group admin")) {
         isAdmin = true;
       }
 
-      // Try to find the number in the text
       const matches = text.match(phoneRegex);
       if (matches && matches.length > 0) {
-        // If we found a number in the text, it's likely the display name IS the number (unsaved)
-        // OR the number is shown as secondary text (saved but number visible? rare in list view)
-        // In the participant list, usually:
-        // Saved: "John Doe" (number not always visible unless hovered or clicked) -> This is hard to get without interaction.
-        // Unsaved: "+1 234 567" -> Name is the number.
-
-        // HOWEVER, sometimes the number is in the 'title' attribute of a span even if name is shown.
-        // Let's check for title attributes in this item.
         const titleSpan = item.querySelector('span[title]');
         if (titleSpan) {
-          // If title looks like a number, that's our number.
           const title = titleSpan.getAttribute('title');
           if (title.match(phoneRegex)) {
             number = cleanNumber(title);
           }
         }
-
-        // If we still don't have a number, but regex matched the text:
         if (!number) {
           number = cleanNumber(matches[0]);
         }
 
-        // Determine Name and Saved status
-        // If the visible text (excluding "Group Admin") is just the number, then it's unsaved.
-        // If there is other text, it's likely a name.
-
-        // Simple heuristic:
-        // Split text by newlines.
         const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-        // The first line is usually the main display (Name or Number).
         const mainDisplay = lines[0];
 
         if (cleanNumber(mainDisplay) === number) {
-          // Display is number -> Unsaved
-          name = number; // Or "Unknown"
+          name = number;
           isSaved = false;
         } else {
-          // Display is not number -> Saved
           name = mainDisplay;
           isSaved = true;
         }
 
       } else {
-        // No number found in text.
-        // This might be a saved contact where the number is NOT shown in the list item text (common in some views).
-        // But usually WA Web puts the number in a tooltip or title attribute if you hover?
-        // Or maybe we can't get it easily without clicking.
-        // For now, we skip items where we can't find a number.
-        // UNLESS we can find it in attributes.
         const titleSpan = item.querySelector('span[title]');
         if (titleSpan) {
           const title = titleSpan.getAttribute('title');
           if (title && title.match(phoneRegex)) {
             number = cleanNumber(title);
-            name = text.split('\n')[0]; // First line as name
+            name = text.split('\n')[0];
             isSaved = true;
           }
         }
@@ -158,7 +203,8 @@
           number: number,
           name: name || "Unknown",
           isAdmin: isAdmin,
-          isSaved: isSaved
+          isSaved: isSaved,
+          countryCode: getCountryCode(number)
         });
         processedNumbers.add(number);
       }
@@ -167,31 +213,36 @@
     return participants;
   }
 
-  /**
-   * Cleans a phone number string
-   * @param {string} rawNumber 
-   * @returns {string} Normalized number (e.g., +1234567890)
-   */
   function cleanNumber(rawNumber) {
     let cleaned = rawNumber.replace(/[\s\-\(\)]/g, '');
     return cleaned;
   }
 
-  // Listen for messages from the popup
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "extract_numbers") {
       try {
         let data = [];
         if (request.mode === "group") {
           data = extractGroupParticipants();
+          sendResponse({ status: "success", data: data });
+        } else if (request.mode === "specific_group") {
+          openChatAndExtract(request.groupName).then(data => {
+            sendResponse({ status: "success", data: data });
+          }).catch(err => {
+            sendResponse({ status: "error", message: err.message });
+          });
+          return true; // Async response
         } else {
           data = extractGlobal();
+          sendResponse({ status: "success", data: data });
         }
-        sendResponse({ status: "success", data: data });
       } catch (error) {
         console.error("Extraction error:", error);
         sendResponse({ status: "error", message: error.toString() });
       }
+    } else if (request.action === "get_chats") {
+      const chats = getChatList();
+      sendResponse({ status: "success", data: chats });
     }
     return true;
   });

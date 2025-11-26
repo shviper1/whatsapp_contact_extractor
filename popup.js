@@ -7,51 +7,101 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const modeRadios = document.getElementsByName('mode');
     const metadataOptions = document.getElementById('metadataOptions');
+    const groupSelectorContainer = document.getElementById('groupSelectorContainer');
+    const loadChatsBtn = document.getElementById('loadChatsBtn');
+    const groupSelect = document.getElementById('groupSelect');
 
     const incName = document.getElementById('incName');
     const incAdmin = document.getElementById('incAdmin');
     const incSaved = document.getElementById('incSaved');
+    const incCountry = document.getElementById('incCountry');
 
     let extractedData = [];
 
-    // Toggle metadata options based on mode
+    // Toggle UI based on mode
     modeRadios.forEach(radio => {
         radio.addEventListener('change', (e) => {
-            if (e.target.value === 'group') {
-                metadataOptions.style.display = 'flex';
+            const val = e.target.value;
+            if (val === 'specific_group') {
+                groupSelectorContainer.style.display = 'flex';
+                metadataOptions.style.display = 'block'; // Show metadata options for specific group too
+            } else if (val === 'group') {
+                groupSelectorContainer.style.display = 'none';
+                metadataOptions.style.display = 'block';
             } else {
-                metadataOptions.style.display = 'none';
+                groupSelectorContainer.style.display = 'none';
+                metadataOptions.style.display = 'block'; // Global also supports metadata now (partially)
             }
         });
     });
 
-    extractBtn.addEventListener('click', async () => {
-        const mode = Array.from(modeRadios).find(r => r.checked).value;
-
-        // Get active tab
+    loadChatsBtn.addEventListener('click', async () => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-        if (!tab) {
-            statusDiv.textContent = "Error: No active tab found.";
+        if (!tab || !tab.url.includes("web.whatsapp.com")) {
+            statusDiv.textContent = "Open WhatsApp Web first.";
             return;
         }
 
-        if (!tab.url.includes("web.whatsapp.com")) {
-            statusDiv.textContent = "Please open WhatsApp Web first.";
-            return;
-        }
-
-        statusDiv.textContent = mode === 'group' ? "Scanning Group..." : "Scanning Global...";
-        resultsDiv.innerHTML = '<div class="empty-state">Scanning...</div>';
-
-        // Inject script and extract
+        statusDiv.textContent = "Loading chats...";
         try {
             await chrome.scripting.executeScript({
                 target: { tabId: tab.id },
                 files: ['content.js']
             });
 
-            chrome.tabs.sendMessage(tab.id, { action: "extract_numbers", mode: mode }, (response) => {
+            chrome.tabs.sendMessage(tab.id, { action: "get_chats" }, (response) => {
+                if (response && response.status === "success") {
+                    const chats = response.data;
+                    groupSelect.innerHTML = '<option value="">Select a group...</option>';
+                    chats.forEach(chat => {
+                        const option = document.createElement('option');
+                        option.value = chat.title;
+                        option.textContent = chat.title;
+                        groupSelect.appendChild(option);
+                    });
+                    groupSelect.disabled = false;
+                    statusDiv.textContent = `Loaded ${chats.length} chats.`;
+                } else {
+                    statusDiv.textContent = "Failed to load chats.";
+                }
+            });
+        } catch (err) {
+            statusDiv.textContent = "Error: " + err.message;
+        }
+    });
+
+    extractBtn.addEventListener('click', async () => {
+        const mode = Array.from(modeRadios).find(r => r.checked).value;
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+        if (!tab || !tab.url.includes("web.whatsapp.com")) {
+            statusDiv.textContent = "Please open WhatsApp Web first.";
+            return;
+        }
+
+        let groupName = null;
+        if (mode === 'specific_group') {
+            groupName = groupSelect.value;
+            if (!groupName) {
+                statusDiv.textContent = "Please select a group first.";
+                return;
+            }
+        }
+
+        statusDiv.textContent = "Extracting...";
+        resultsDiv.innerHTML = '<div class="empty-state">Scanning...</div>';
+
+        try {
+            await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                files: ['content.js']
+            });
+
+            chrome.tabs.sendMessage(tab.id, {
+                action: "extract_numbers",
+                mode: mode,
+                groupName: groupName
+            }, (response) => {
                 if (chrome.runtime.lastError) {
                     statusDiv.textContent = "Error: " + chrome.runtime.lastError.message;
                     resultsDiv.innerHTML = '<div class="empty-state">Connection failed. Refresh page.</div>';
@@ -62,7 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     extractedData = response.data;
                     displayResults(extractedData, mode);
                 } else {
-                    statusDiv.textContent = "Extraction failed.";
+                    statusDiv.textContent = response.message || "Extraction failed.";
                     resultsDiv.innerHTML = '<div class="empty-state">No data returned.</div>';
                 }
             });
@@ -74,9 +124,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     copyBtn.addEventListener('click', () => {
         if (extractedData.length === 0) return;
-
-        // Copy only numbers for simplicity, or formatted list?
-        // User usually wants numbers for bulk messaging.
         const text = extractedData.map(item => item.number).join('\n');
         navigator.clipboard.writeText(text).then(() => {
             const originalText = copyBtn.textContent;
@@ -88,26 +135,25 @@ document.addEventListener('DOMContentLoaded', () => {
     downloadBtn.addEventListener('click', () => {
         if (extractedData.length === 0) return;
 
-        const mode = Array.from(modeRadios).find(r => r.checked).value;
         let csvContent = "data:text/csv;charset=utf-8,";
 
         // Header
         let headers = ["Number"];
-        if (mode === 'group') {
-            if (incName.checked) headers.push("Name");
-            if (incAdmin.checked) headers.push("IsAdmin");
-            if (incSaved.checked) headers.push("IsSaved");
-        }
+        if (incName.checked) headers.push("Name");
+        if (incAdmin.checked) headers.push("IsAdmin");
+        if (incSaved.checked) headers.push("IsSaved");
+        if (incCountry.checked) headers.push("CountryCode");
+
         csvContent += headers.join(",") + "\n";
 
         // Rows
         extractedData.forEach(item => {
             let row = [item.number];
-            if (mode === 'group') {
-                if (incName.checked) row.push(`"${item.name}"`); // Quote name to handle commas
-                if (incAdmin.checked) row.push(item.isAdmin ? "Yes" : "No");
-                if (incSaved.checked) row.push(item.isSaved ? "Yes" : "No");
-            }
+            if (incName.checked) row.push(`"${item.name}"`);
+            if (incAdmin.checked) row.push(item.isAdmin ? "Yes" : "No");
+            if (incSaved.checked) row.push(item.isSaved ? "Yes" : "No");
+            if (incCountry.checked) row.push(item.countryCode);
+
             csvContent += row.join(",") + "\n";
         });
 
@@ -139,27 +185,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const div = document.createElement('div');
             div.className = 'number-item';
 
-            if (mode === 'group') {
-                // Rich display
-                let html = `<div class="item-row"><strong>${item.number}</strong></div>`;
+            let html = `<div class="item-row"><strong>${item.number}</strong></div>`;
 
-                let metaHtml = '';
-                if (incName.checked) metaHtml += `<span>${item.name}</span>`;
+            let metaHtml = '';
+            if (incName.checked && item.name !== "Unknown") metaHtml += `<span>${item.name}</span>`;
 
-                let tags = '';
-                if (incAdmin.checked && item.isAdmin) tags += `<span class="tag tag-admin">Admin</span>`;
-                if (incSaved.checked && item.isSaved) tags += `<span class="tag tag-saved">Saved</span>`;
+            let tags = '';
+            if (incAdmin.checked && item.isAdmin) tags += `<span class="tag tag-admin">Admin</span>`;
+            if (incSaved.checked && item.isSaved) tags += `<span class="tag tag-saved">Saved</span>`;
+            if (incCountry.checked && item.countryCode !== "Unknown") tags += `<span class="tag" style="background:#eee">${item.countryCode}</span>`;
 
-                if (metaHtml || tags) {
-                    html += `<div class="item-row item-meta">${metaHtml} ${tags}</div>`;
-                }
-
-                div.innerHTML = html;
-            } else {
-                // Simple display
-                div.textContent = item.number;
+            if (metaHtml || tags) {
+                html += `<div class="item-row item-meta">${metaHtml} ${tags}</div>`;
             }
 
+            div.innerHTML = html;
             resultsDiv.appendChild(div);
         });
     }

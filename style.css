@@ -1,6 +1,6 @@
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  width: 350px;
+  width: 360px;
   padding: 15px;
   margin: 0;
   background-color: #f0f2f5;
@@ -33,6 +33,14 @@ h1 {
   gap: 5px;
 }
 
+.section-label {
+  font-size: 11px;
+  font-weight: bold;
+  color: #54656f;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
 .radio-label,
 .checkbox-label {
   display: flex;
@@ -40,6 +48,28 @@ h1 {
   gap: 8px;
   font-size: 13px;
   cursor: pointer;
+}
+
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+#groupSelectorContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #e9edef;
+}
+
+select {
+  padding: 5px;
+  border: 1px solid #d1d7db;
+  border-radius: 3px;
+  width: 100%;
+  font-size: 12px;
 }
 
 button {
@@ -51,9 +81,23 @@ button {
   transition: background-color 0.2s;
 }
 
+.small-btn {
+  padding: 5px 10px;
+  font-size: 11px;
+  background-color: #e9edef;
+  color: #111b21;
+  border: 1px solid #d1d7db;
+  align-self: flex-start;
+}
+
+.small-btn:hover {
+  background-color: #d1d7db;
+}
+
 #extractBtn {
   background-color: #008069;
   color: white;
+  margin-top: 5px;
 }
 
 #extractBtn:hover {
@@ -81,10 +125,11 @@ button {
   margin-bottom: 10px;
   text-align: center;
   color: #54656f;
+  min-height: 18px;
 }
 
 #results {
-  max-height: 300px;
+  max-height: 250px;
   overflow-y: auto;
   background: white;
   border-radius: 5px;
@@ -104,11 +149,13 @@ button {
 .item-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
 }
 
 .item-meta {
   font-size: 11px;
   color: #8696a0;
+  margin-top: 2px;
 }
 
 .tag {

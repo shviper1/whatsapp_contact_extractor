@@ -13,24 +13,41 @@
 
   <div class="controls">
     <div class="options-group">
+      <label class="section-label">Target Mode</label>
       <label class="radio-label">
-        <input type="radio" name="mode" value="global" checked> Global Scan (Visible)
+        <input type="radio" name="mode" value="global" checked> Current View (Global)
       </label>
       <label class="radio-label">
-        <input type="radio" name="mode" value="group"> Group Participants
+        <input type="radio" name="mode" value="group"> Current Group (Manual)
       </label>
+      <label class="radio-label">
+        <input type="radio" name="mode" value="specific_group"> Select Specific Group
+      </label>
+
+      <div id="groupSelectorContainer" style="display:none; margin-top: 5px;">
+        <button id="loadChatsBtn" class="small-btn">Load Chats</button>
+        <select id="groupSelect" disabled>
+          <option value="">Select a group...</option>
+        </select>
+      </div>
     </div>
 
-    <div class="options-group" id="metadataOptions" style="display:none;">
-      <label class="checkbox-label">
-        <input type="checkbox" id="incName" checked> Name
-      </label>
-      <label class="checkbox-label">
-        <input type="checkbox" id="incAdmin" checked> Is Admin
-      </label>
-      <label class="checkbox-label">
-        <input type="checkbox" id="incSaved" checked> Is Saved
-      </label>
+    <div class="options-group" id="metadataOptions">
+      <label class="section-label">Metadata</label>
+      <div class="checkbox-grid">
+        <label class="checkbox-label">
+          <input type="checkbox" id="incName" checked> Name
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="incAdmin" checked> Is Admin
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="incSaved" checked> Is Saved
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="incCountry" checked> Country Code
+        </label>
+      </div>
     </div>
 
     <button id="extractBtn">Extract Numbers</button>
