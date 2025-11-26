@@ -1,17 +1,40 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WhatsApp Number Extractor</title>
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <h1>WA Number Extractor</h1>
-  
+
   <div class="controls">
+    <div class="options-group">
+      <label class="radio-label">
+        <input type="radio" name="mode" value="global" checked> Global Scan (Visible)
+      </label>
+      <label class="radio-label">
+        <input type="radio" name="mode" value="group"> Group Participants
+      </label>
+    </div>
+
+    <div class="options-group" id="metadataOptions" style="display:none;">
+      <label class="checkbox-label">
+        <input type="checkbox" id="incName" checked> Name
+      </label>
+      <label class="checkbox-label">
+        <input type="checkbox" id="incAdmin" checked> Is Admin
+      </label>
+      <label class="checkbox-label">
+        <input type="checkbox" id="incSaved" checked> Is Saved
+      </label>
+    </div>
+
     <button id="extractBtn">Extract Numbers</button>
-    
+
     <div class="secondary-actions">
       <button id="copyBtn" disabled>Copy All</button>
       <button id="downloadBtn" disabled>Download CSV</button>
@@ -21,9 +44,10 @@
   <div class="status-bar" id="status">Ready to extract</div>
 
   <div id="results">
-    <div class="empty-state">No numbers extracted yet</div>
+    <div class="empty-state">Select a mode and click Extract</div>
   </div>
 
   <script src="popup.js"></script>
 </body>
+
 </html>
