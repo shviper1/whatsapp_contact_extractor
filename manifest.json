@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "WhatsApp Number Extractor",
-  "version": "1.0",
-  "description": "Extract phone numbers from WhatsApp Web chats and groups.",
+  "name": "WhatsApp Number Extractor Pro",
+  "version": "2.0",
+  "description": "Extract phone numbers from WhatsApp Web with advanced features and licensing.",
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "storage"
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*"

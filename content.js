@@ -1,10 +1,9 @@
 /**
- * WhatsApp Number Extractor - Content Script
- * Scrapes phone numbers from the current page DOM.
+ * WhatsApp Number Extractor - Content Script (Enhanced)
+ * Scrapes phone numbers from the current page DOM with advanced features.
  */
 
 (function () {
-  // Prevent multiple injections
   if (window.hasRun) {
     return;
   }
@@ -12,43 +11,30 @@
 
   const phoneRegex = /(?:\+|00)\d[\d\s-]{7,15}\d/g;
 
-  /**
-   * Helper to extract country code
-   * @param {string} number 
-   * @returns {string} Country code or "Unknown"
-   */
   function getCountryCode(number) {
-    // Basic heuristic: starts with +
     if (number.startsWith('+')) {
-      // Grab first 1-4 digits
-      // e.g. +1... +880... +44...
-      // We can just return the first few chars, or try to be smarter.
-      // Let's return the first 4 chars max as a loose code if we don't have a DB.
-      // But usually country code is 1-3 digits.
-      // Let's just take the first 4 chars for now (e.g. +880)
+      if (number.startsWith('+1')) return '+1';
+      if (number.startsWith('+880')) return '+880';
+      if (number.startsWith('+44')) return '+44';
+      if (number.startsWith('+91')) return '+91';
+      if (number.startsWith('+86')) return '+86';
       return number.substring(0, 4).trim();
     }
     return "Unknown";
   }
 
-  /**
-   * Scrapes the list of visible chats from the sidebar
-   * @returns {Array<{title: string, element: HTMLElement}>}
-   */
   function getChatList() {
-    // Chat list items usually have role="row" or specific classes in the left pane.
-    // The left pane usually has an aria-label "Chat list" or similar.
-    const chatListPane = document.querySelector('div[aria-label="Chat list"]');
+    // Try multiple selectors for chat list
+    const chatListPane = document.querySelector('div[aria-label="Chat list"]') ||
+      document.querySelector('#pane-side');
+
     if (!chatListPane) return [];
 
     const chats = [];
-    // Select all rows
-    const rows = chatListPane.querySelectorAll('div[role="row"]');
+    // Select all potential chat rows
+    const rows = chatListPane.querySelectorAll('div[role="row"], div[class*="_ak72"]'); // _ak72 is a common class for rows
 
     rows.forEach(row => {
-      // Find the title element. usually a span with title attribute or text.
-      // It's often in a specific container.
-      // Let's look for the main text container.
       const titleEl = row.querySelector('span[title]');
       if (titleEl) {
         const title = titleEl.getAttribute('title');
@@ -60,59 +46,91 @@
     return chats;
   }
 
-  /**
-   * Automates opening a chat and extracting participants
-   * @param {string} chatTitle 
-   */
-  async function openChatAndExtract(chatTitle) {
-    // 1. Find the chat in the list
-    const chatListPane = document.querySelector('div[aria-label="Chat list"]');
+  async function openChatAndExtract(chatTitle, options = {}) {
+    const chatListPane = document.querySelector('div[aria-label="Chat list"]') ||
+      document.querySelector('#pane-side');
     if (!chatListPane) throw new Error("Chat list not found");
 
-    const rows = chatListPane.querySelectorAll('div[role="row"]');
+    // Be generous with row selectors so it works with new WhatsApp updates
+    const rows = chatListPane.querySelectorAll('div[role="row"], div[class*="_ak72"]');
     let targetRow = null;
 
     for (let row of rows) {
-      const titleEl = row.querySelector(`span[title="${chatTitle}"]`);
-      if (titleEl) {
+      const titleEl = row.querySelector('span[title]');
+      if (titleEl && titleEl.getAttribute('title') === chatTitle) {
         targetRow = row;
         break;
       }
     }
 
-    if (!targetRow) throw new Error(`Chat "${chatTitle}" not found in visible list. Scroll to load it.`);
+    if (!targetRow) throw new Error(`Chat "${chatTitle}" not found. Scroll the chat list to load it, then try again.`);
 
-    // 2. Click the chat
-    // We need to simulate a click.
     targetRow.click();
-    // Wait for chat to load.
-    await new Promise(r => setTimeout(r, 1000));
+    await new Promise(r => setTimeout(r, 1500));
 
-    // 3. Click the header to open Group Info
+    // Click header to open info
     const header = document.querySelector('header');
     if (!header) throw new Error("Chat header not found");
 
-    // The header usually has the title. Click the middle of it.
     header.click();
+    await new Promise(r => setTimeout(r, 2000));
 
-    // Wait for sidebar to open
-    await new Promise(r => setTimeout(r, 1500));
+    // Auto-scroll participant list if enabled (Pro feature)
+    if (options.autoScroll) {
+      await scrollParticipantList();
+    }
 
-    // 4. Extract participants
-    // We reuse the existing logic, but we might need to scroll the list if it's long.
-    // For now, we'll just extract what's visible + what we can get.
-    // Ideally we'd find the participant list container and scroll it.
+    let data = extractGroupParticipants();
 
-    // Attempt to find participant list container
-    // It's usually in the right sidebar (drawer).
-    // Look for text "Group info" or similar?
-    // Or just run the extraction.
+    // Filter admins only if enabled
+    if (options.filterAdminsOnly) {
+      data = data.filter(item => item.isAdmin);
+    }
 
-    return extractGroupParticipants();
+    return data;
+  }
+
+  async function scrollParticipantList() {
+    // Find the sidebar that opens on the right
+    const sidebars = document.querySelectorAll('div[class*="_aigv"], section, div[role="dialog"]'); // _aigv is common for sidebars
+    let scrollable = null;
+
+    for (let sidebar of sidebars) {
+      // Look for a container with overflow-y: auto or scroll
+      const candidates = sidebar.querySelectorAll('div');
+      for (let div of candidates) {
+        const style = window.getComputedStyle(div);
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          // Check if it contains list items
+          if (div.querySelector('div[role="listitem"]') || div.innerText.includes('Group admin')) {
+            scrollable = div;
+            break;
+          }
+        }
+      }
+      if (scrollable) break;
+    }
+
+    if (scrollable) {
+      // Scroll in chunks
+      let previousHeight = 0;
+      for (let i = 0; i < 20; i++) { // Limit to 20 scrolls to prevent infinite loops
+        scrollable.scrollTop = scrollable.scrollHeight;
+        await new Promise(r => setTimeout(r, 800));
+
+        if (scrollable.scrollHeight === previousHeight) {
+          // Stop if no new content loaded
+          break;
+        }
+        previousHeight = scrollable.scrollHeight;
+      }
+    }
   }
 
   function extractGlobal() {
     const numbers = new Set();
+
+    // Strategy 1: Title attributes
     const titleElements = document.querySelectorAll('span[title]');
     titleElements.forEach(el => {
       const title = el.getAttribute('title');
@@ -124,8 +142,12 @@
       }
     });
 
-    const potentialContainers = document.querySelectorAll('div[role="row"], div[role="listitem"], .message-in, .message-out');
+    // Strategy 2: Text content in potential containers
+    const potentialContainers = document.querySelectorAll('div[role="row"], div[role="listitem"], span');
     potentialContainers.forEach(container => {
+      // Avoid extracting from message input or irrelevant areas
+      if (container.closest('footer')) return;
+
       const text = container.innerText;
       if (text) {
         const matches = text.match(phoneRegex);
@@ -147,7 +169,23 @@
   function extractGroupParticipants() {
     const participants = [];
     const processedNumbers = new Set();
-    const listItems = document.querySelectorAll('div[role="listitem"]');
+
+    // Try to find the specific participant list container first
+    let container = document.querySelector('div[role="list"]'); // Generic list
+
+    // If we can find the sidebar, look inside it
+    const sidebars = document.querySelectorAll('div[class*="_aigv"], section');
+    for (let sidebar of sidebars) {
+      if (sidebar.innerText.includes('participants') || sidebar.innerText.includes('Group admin')) {
+        const list = sidebar.querySelector('div[role="list"]');
+        if (list) {
+          container = list;
+          break;
+        }
+      }
+    }
+
+    const listItems = container ? container.querySelectorAll('div[role="listitem"]') : document.querySelectorAll('div[role="listitem"]');
 
     listItems.forEach(item => {
       const text = item.innerText;
@@ -158,55 +196,51 @@
       let isAdmin = false;
       let isSaved = false;
 
-      if (text.toLowerCase().includes("group admin")) {
+      if (text.toLowerCase().includes("group admin") || text.toLowerCase().includes("admin")) {
         isAdmin = true;
       }
 
       const matches = text.match(phoneRegex);
-      if (matches && matches.length > 0) {
-        const titleSpan = item.querySelector('span[title]');
-        if (titleSpan) {
-          const title = titleSpan.getAttribute('title');
-          if (title.match(phoneRegex)) {
-            number = cleanNumber(title);
-          }
-        }
-        if (!number) {
-          number = cleanNumber(matches[0]);
-        }
 
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-        const mainDisplay = lines[0];
-
-        if (cleanNumber(mainDisplay) === number) {
-          name = number;
-          isSaved = false;
-        } else {
-          name = mainDisplay;
-          isSaved = true;
-        }
-
-      } else {
-        const titleSpan = item.querySelector('span[title]');
-        if (titleSpan) {
-          const title = titleSpan.getAttribute('title');
-          if (title && title.match(phoneRegex)) {
-            number = cleanNumber(title);
-            name = text.split('\n')[0];
-            isSaved = true;
-          }
+      // Check title attribute first (most reliable for unsaved numbers)
+      const titleSpan = item.querySelector('span[title]');
+      if (titleSpan) {
+        const title = titleSpan.getAttribute('title');
+        if (title && title.match(phoneRegex)) {
+          number = cleanNumber(title);
         }
       }
 
-      if (number && !processedNumbers.has(number)) {
-        participants.push({
-          number: number,
-          name: name || "Unknown",
-          isAdmin: isAdmin,
-          isSaved: isSaved,
-          countryCode: getCountryCode(number)
-        });
-        processedNumbers.add(number);
+      // Fallback to regex match in text
+      if (!number && matches && matches.length > 0) {
+        number = cleanNumber(matches[0]);
+      }
+
+      if (number) {
+        // Determine name and saved status
+        const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.toLowerCase().includes('admin') && !l.toLowerCase().includes('group'));
+        const mainDisplay = lines[0];
+
+        if (mainDisplay && cleanNumber(mainDisplay) === number) {
+          name = "Unknown"; // It's just the number displayed
+          isSaved = false;
+        } else if (mainDisplay) {
+          name = mainDisplay;
+          isSaved = true;
+        } else {
+          name = "Unknown";
+        }
+
+        if (!processedNumbers.has(number)) {
+          participants.push({
+            number: number,
+            name: name,
+            isAdmin: isAdmin,
+            isSaved: isSaved,
+            countryCode: getCountryCode(number)
+          });
+          processedNumbers.add(number);
+        }
       }
     });
 
@@ -221,20 +255,38 @@
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "extract_numbers") {
       try {
-        let data = [];
+        const options = request.options || {};
+
         if (request.mode === "group") {
-          data = extractGroupParticipants();
-          sendResponse({ status: "success", data: data });
+          const doExtract = () => {
+            let data = extractGroupParticipants();
+            if (options.filterAdminsOnly) {
+              data = data.filter(item => item.isAdmin);
+            }
+            sendResponse({ status: "success", data });
+          };
+
+          if (options.autoScroll) {
+            scrollParticipantList()
+              .then(doExtract)
+              .catch(err => {
+                console.error("Auto-scroll error:", err);
+                sendResponse({ status: "error", message: err.message || String(err) });
+              });
+          } else {
+            doExtract();
+          }
+          return true; // keep channel open if autoScroll is async
         } else if (request.mode === "specific_group") {
-          openChatAndExtract(request.groupName).then(data => {
+          openChatAndExtract(request.groupName, options).then(data => {
             sendResponse({ status: "success", data: data });
           }).catch(err => {
             sendResponse({ status: "error", message: err.message });
           });
-          return true; // Async response
+          return true; // Keep channel open for async response
         } else {
-          data = extractGlobal();
-          sendResponse({ status: "success", data: data });
+          const data = extractGlobal();
+          sendResponse({ status: "success", data });
         }
       } catch (error) {
         console.error("Extraction error:", error);

@@ -4,67 +4,107 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WhatsApp Number Extractor</title>
+  <title>WhatsApp Number Extractor Pro</title>
   <link rel="stylesheet" href="style.css">
 </head>
 
-<body>
-  <h1>WA Number Extractor</h1>
-
-  <div class="controls">
-    <div class="options-group">
-      <label class="section-label">Target Mode</label>
-      <label class="radio-label">
-        <input type="radio" name="mode" value="global" checked> Current View (Global)
-      </label>
-      <label class="radio-label">
-        <input type="radio" name="mode" value="group"> Current Group (Manual)
-      </label>
-      <label class="radio-label">
-        <input type="radio" name="mode" value="specific_group"> Select Specific Group
-      </label>
-
-      <div id="groupSelectorContainer" style="display:none; margin-top: 5px;">
-        <button id="loadChatsBtn" class="small-btn">Load Chats</button>
-        <select id="groupSelect" disabled>
-          <option value="">Select a group...</option>
-        </select>
+  <body>
+  <!-- Main App -->
+  <div id="mainApp" style="display:block;">
+    <!-- Header -->
+    <div class="header">
+      <h1>WA Extractor <span class="pro-badge" id="tierBadge">FREE</span></h1>
+      <div class="user-info">
+        <img id="userAvatar" class="avatar"
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23008069'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='white' font-size='14'%3EG%3C/text%3E%3C/svg%3E"
+          alt="">
+        <div>
+          <div id="userName" class="user-name">Guest user</div>
+        </div>
       </div>
     </div>
 
-    <div class="options-group" id="metadataOptions">
-      <label class="section-label">Metadata</label>
-      <div class="checkbox-grid">
-        <label class="checkbox-label">
-          <input type="checkbox" id="incName" checked> Name
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="incAdmin" checked> Is Admin
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="incSaved" checked> Is Saved
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="incCountry" checked> Country Code
-        </label>
+    <!-- Simple usage info -->
+    <div class="license-bar" id="licenseBar">
+      <div class="license-info">
+        Total extractions this browser: <span id="extractionCount">0</span>
       </div>
     </div>
 
-    <button id="extractBtn">Extract Numbers</button>
+    <div class="controls">
+      <!-- Simplified extraction mode -->
+      <div class="options-group">
+        <label class="section-label">What to extract</label>
+        <label class="radio-label">
+          <input type="radio" name="mode" value="group" checked>
+          Current group (participants)
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="mode" value="global">
+          Current screen (all visible numbers)
+        </label>
+      </div>
 
-    <div class="secondary-actions">
-      <button id="copyBtn" disabled>Copy All</button>
-      <button id="downloadBtn" disabled>Download CSV</button>
+      <!-- New filter options -->
+      <div class="options-group" id="filterOptions">
+        <label class="section-label">Filters</label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="filterUnique" checked>
+          Unique numbers only
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="filterAdminsOnly">
+          Admins only (group mode)
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="filterUnsaved">
+          Unsaved contacts only
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoScrollGroup">
+          Auto-scroll full participant list (group)
+        </label>
+        <div class="filter-row">
+          <span class="filter-label">Country code (optional)</span>
+          <input id="countryFilter" class="filter-input" placeholder="+880, +91" />
+        </div>
+      </div>
+
+      <!-- Output columns -->
+      <div class="options-group" id="metadataOptions">
+        <label class="section-label">Columns</label>
+        <div class="checkbox-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="incName" checked> Name
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="incAdmin" checked> Is Admin
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="incSaved" checked> Is Saved
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="incCountry" checked> Country Code
+          </label>
+        </div>
+      </div>
+
+      <button id="extractBtn">Extract Numbers</button>
+
+      <div class="secondary-actions">
+        <button id="copyBtn" disabled>Copy All</button>
+        <button id="downloadBtn" disabled>Download CSV</button>
+      </div>
+    </div>
+
+    <div class="status-bar" id="status">Ready to extract</div>
+
+    <div id="results">
+      <div class="empty-state">Select a mode and click Extract</div>
     </div>
   </div>
 
-  <div class="status-bar" id="status">Ready to extract</div>
-
-  <div id="results">
-    <div class="empty-state">Select a mode and click Extract</div>
-  </div>
-
-  <script src="popup.js"></script>
+  <script type="module" src="dist/popup-bundle.js"></script>
 </body>
 
 </html>
